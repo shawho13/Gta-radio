@@ -1,0 +1,471 @@
+
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<title>GTA Radio</title>
+
+<style>
+* {
+    box-sizing: border-box;
+}
+
+body {
+    margin: 0;
+    width: 100%;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: hidden;
+    background: #000;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    font-family: Arial, sans-serif;
+    isolation: isolate;
+}
+
+/* 배경 슬라이드 쇼 */
+.background {
+    position: fixed;
+    inset: 0;
+    background-size: cover;
+    background-position: center;
+    background-repeat: no-repeat;
+    opacity: 0;
+    transition: opacity 1.5s ease-in-out;
+    z-index: -1;
+    pointer-events: none;
+}
+
+.background.active {
+    opacity: 1;
+}
+
+/* 시작 화면 */
+#startScreen {
+    position: fixed;
+    inset: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    z-index: 10;
+}
+
+#startButton {
+    width: min(35vw, 300px);
+    max-width: 70%;
+    cursor: pointer;
+    object-fit: contain;
+}
+
+/* 라디오 화면 */
+.radio {
+    width: 100%;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: clamp(15px, 4vw, 45px);
+    padding: 20px;
+}
+
+.station {
+    width: min(42vw, 420px);
+    aspect-ratio: 1 / 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 1;
+}
+
+.station img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+}
+
+.arrow {
+    border: none;
+    background: none;
+    color: white;
+    font-size: clamp(35px, 5vw, 60px);
+    cursor: pointer;
+    opacity: 0.8;
+    flex-shrink: 0;
+    padding: 5px;
+}
+
+.arrow:hover {
+    opacity: 1;
+    transform: scale(1.15);
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+    .radio {
+        gap: 10px;
+        padding: 10px;
+    }
+
+    .station {
+        width: min(68vw, 340px);
+    }
+
+    .arrow {
+        font-size: 38px;
+    }
+
+    #startButton {
+        width: 55vw;
+    }
+}
+
+@media (max-width: 900px) and (orientation: landscape) {
+    .radio {
+        gap: 20px;
+        padding: 10px;
+    }
+
+    .station {
+        width: min(55vh, 320px);
+    }
+
+    .arrow {
+        font-size: 38px;
+    }
+
+    #startButton {
+        width: min(35vh, 200px);
+    }
+}
+</style>
+</head>
+
+<body>
+
+<!-- 배경 -->
+<div class="background" id="backgroundA"></div>
+<div class="background" id="backgroundB"></div>
+
+<!-- 시작 화면 -->
+<div id="startScreen">
+    <img id="startButton" src="image/start.png" alt="START">
+</div>
+
+<!-- 라디오 화면 -->
+<div class="radio" id="radioScreen">
+
+    <button class="arrow" id="prev">‹</button>
+
+    <div class="station">
+        <img id="logo" src="image/1.png" alt="방송국 로고">
+    </div>
+
+    <button class="arrow" id="next">›</button>
+
+</div>
+
+<!-- 방송 음악 -->
+<audio id="player" preload="auto"></audio>
+
+<!-- 효과음 -->
+<audio id="powerSound" src="audio/click.mp3" preload="auto"></audio>
+<audio id="channelSound" src="audio/click2.mp3" preload="auto"></audio>
+
+<script>
+
+/* =========================
+   배경 슬라이드 쇼
+========================= */
+
+const backgrounds = [
+    "image/back.png",
+    "image/back2.png",
+    "image/back3.png",
+    "image/back4.png",
+    "image/back5.png",
+    "image/back6.png"
+];
+
+const backgroundA = document.getElementById("backgroundA");
+const backgroundB = document.getElementById("backgroundB");
+
+let activeBackground = backgroundA;
+let inactiveBackground = backgroundB;
+let currentBackgroundIndex = -1;
+
+function changeBackground() {
+
+    let nextIndex;
+
+    do {
+        nextIndex = Math.floor(Math.random() * backgrounds.length);
+    } while (
+        backgrounds.length > 1 &&
+        nextIndex === currentBackgroundIndex
+    );
+
+    currentBackgroundIndex = nextIndex;
+
+    inactiveBackground.style.backgroundImage =
+        `url("${backgrounds[nextIndex]}")`;
+
+    inactiveBackground.classList.add("active");
+    activeBackground.classList.remove("active");
+
+    const temp = activeBackground;
+    activeBackground = inactiveBackground;
+    inactiveBackground = temp;
+}
+
+changeBackground();
+
+/* 10초마다 배경 변경 */
+setInterval(changeBackground, 10000);
+
+
+/* =========================
+   방송국 설정
+========================= */
+
+const stations = [
+    {
+        logo: "image/1.png",
+        audio: "audio/1.mp3"
+    },
+    {
+        logo: "image/2.png",
+        audio: "audio/2.mp3"
+    }
+];
+
+let currentStation = 0;
+const stationStates = {};
+
+const logo = document.getElementById("logo");
+const player = document.getElementById("player");
+
+const powerSound = document.getElementById("powerSound");
+const channelSound = document.getElementById("channelSound");
+
+let loadVersion = 0;
+let fadeInterval = null;
+
+
+/* =========================
+   페이드 인
+========================= */
+
+function fadeInMusic() {
+
+    if (fadeInterval) {
+        clearInterval(fadeInterval);
+    }
+
+    player.volume = 0;
+
+    const fadeDuration = 1000;
+    const startTime = Date.now();
+
+    fadeInterval = setInterval(() => {
+
+        const elapsed = Date.now() - startTime;
+        const progress = Math.min(elapsed / fadeDuration, 1);
+
+        player.volume = progress;
+
+        if (progress >= 1) {
+            clearInterval(fadeInterval);
+            fadeInterval = null;
+        }
+
+    }, 20);
+}
+
+
+/* =========================
+   방송 재생
+========================= */
+
+function playStation(index, useFade = false) {
+
+    const version = ++loadVersion;
+    const station = stations[index];
+
+    logo.src = station.logo;
+
+    if (fadeInterval) {
+        clearInterval(fadeInterval);
+        fadeInterval = null;
+    }
+
+    player.pause();
+    player.src = station.audio;
+    player.load();
+
+    player.onloadedmetadata = function() {
+
+        if (version !== loadVersion) return;
+
+        const duration = player.duration;
+
+        if (!Number.isFinite(duration) || duration <= 0) return;
+
+        let startTime;
+
+        if (stationStates[index]) {
+
+            const state = stationStates[index];
+            const elapsed = (Date.now() - state.leftAt) / 1000;
+
+            startTime = (state.position + elapsed) % duration;
+
+        } else {
+
+            startTime = Math.random() * Math.max(0, duration - 10);
+
+        }
+
+        player.currentTime = startTime;
+
+        if (useFade) {
+            player.volume = 0;
+        } else {
+            player.volume = 1;
+        }
+
+        player.play().then(() => {
+
+            if (version !== loadVersion) return;
+
+            if (useFade) {
+                fadeInMusic();
+            }
+
+        }).catch(error => {
+            console.log("재생 실패:", error);
+        });
+    };
+}
+
+
+/* =========================
+   전원 ON
+========================= */
+
+let isStarting = false;
+
+document.getElementById("startButton").addEventListener("click", () => {
+
+    if (isStarting) return;
+
+    isStarting = true;
+
+    powerSound.currentTime = 0;
+
+    powerSound.play().catch(error => {
+        console.log("전원 효과음 재생 실패:", error);
+        finishPowerOn();
+    });
+
+});
+
+powerSound.addEventListener("ended", finishPowerOn);
+
+function finishPowerOn() {
+
+    if (!isStarting) return;
+
+    document.getElementById("startScreen").style.display = "none";
+    document.getElementById("radioScreen").style.display = "flex";
+
+    isStarting = false;
+
+    playStation(currentStation, true);
+}
+
+
+/* =========================
+   채널 변경
+========================= */
+
+let isChangingStation = false;
+let pendingStation = null;
+
+function finishChannelChange() {
+
+    if (!isChangingStation) return;
+
+    isChangingStation = false;
+
+    if (pendingStation === null) return;
+
+    const nextStation = pendingStation;
+    pendingStation = null;
+
+    playStation(nextStation, false);
+}
+
+function changeStation(direction) {
+
+    if (isStarting || isChangingStation) return;
+
+    /* 현재 방송 위치 저장 */
+    if (player.src && Number.isFinite(player.currentTime)) {
+
+        stationStates[currentStation] = {
+            position: player.currentTime || 0,
+            leftAt: Date.now()
+        };
+
+    }
+
+    /* 다음 채널 결정 */
+    currentStation += direction;
+
+    if (currentStation < 0) {
+        currentStation = stations.length - 1;
+    }
+
+    if (currentStation >= stations.length) {
+        currentStation = 0;
+    }
+
+    pendingStation = currentStation;
+    isChangingStation = true;
+
+    /* 로고는 즉시 변경 */
+    logo.src = stations[currentStation].logo;
+
+    /* 기존 방송 정지 */
+    player.pause();
+
+    /* 채널 효과음 재생 */
+    channelSound.currentTime = 0;
+
+    channelSound.play().catch(error => {
+        console.log("채널 효과음 재생 실패:", error);
+        finishChannelChange();
+    });
+}
+
+/* 효과음이 끝나면 새 방송 시작 */
+channelSound.addEventListener("ended", finishChannelChange);
+
+
+/* =========================
+   좌우 버튼
+========================= */
+
+document.getElementById("prev").addEventListener("click", () => {
+    changeStation(-1);
+});
+
+document.getElementById("next").addEventListener("click", () => {
+    changeStation(1);
+});
+
+</script>
+
+</body>
+</html>
