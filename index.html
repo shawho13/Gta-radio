@@ -328,6 +328,9 @@ function playStation(index, useFade = false) {
 
         player.currentTime = startTime;
 
+        // 음원이 끝나면 처음부터 다시 재생
+        player.loop = true;
+
         if (useFade) {
             player.volume = 0;
         } else {
